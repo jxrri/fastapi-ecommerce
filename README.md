@@ -62,6 +62,14 @@ DATABASE_URL=postgresql+psycopg://usuario:password@localhost:5432/nombre_bd
 JWT_SECRET=xxxxx
 ```
 
+`JWT_SECRET` es obligatorio y debe tener al menos 32 caracteres. Puedes generar uno con:
+
+```bash
+python -c "import secrets; print(secrets.token_hex(32))"
+```
+
+`JWT_ALGORITHM` (por defecto `HS256`) y `JWT_EXPIRE_MINUTES` (por defecto `60`) son opcionales.
+
 > Nunca subas tu archivo `.env` al repositorio.
 
 ### 5. Crear las tablas en la base de datos
@@ -84,6 +92,16 @@ O directamente con `uvicorn` (puerto `8000`):
 uvicorn src.app:app --host 127.0.0.1 --port 8000 --reload
 ```
 
+### 7. Crear el usuario administrador
+
+`POST /register` siempre crea usuarios con rol `user`. Para tener un administrador, registra un usuario y luego promuévelo manualmente en PostgreSQL:
+
+```sql
+UPDATE users SET role = 'admin' WHERE id = <id del usuario>;
+```
+
+El rol se consulta en la base de datos en cada petición, así que el cambio aplica de inmediato, incluso con un token emitido antes del `UPDATE`.
+
 ---
 
 ## Documentación interactiva
@@ -91,6 +109,8 @@ uvicorn src.app:app --host 127.0.0.1 --port 8000 --reload
 Una vez levantado el servidor, puedes probar todos los endpoints desde el navegador:
 
 - **Swagger UI:** `http://127.0.0.1:8000/docs`
+
+Para las rutas protegidas, inicia sesión con `POST /login`, copia el `access_token` y pégalo en el botón **Authorize** de Swagger.
 
 ---
 
@@ -102,14 +122,18 @@ fastapi-ecommerce/
 ├── tasks/                 # Guías y milestones para estudiantes (.md y .pdf)
 ├── src/
 │   ├── app.py             # Instancia principal de FastAPI y registro de rutas
-│   ├── core/              # Configuración y variables de entorno (config.py)
+│   ├── core/              # Configuración (config.py) y utilidades de bcrypt/JWT (security.py)
 │   ├── db/                # Sesión de SQLAlchemy (session.py) e inicialización (init_db.py)
+│   ├── middlewares/       # Validación de JWT y de rol como dependencias de FastAPI (auth.py)
 │   ├── models/            # Modelos ORM (tablas de PostgreSQL)
 │   ├── repositories/      # Consultas y operaciones contra la base de datos
 │   ├── schemas/           # Schemas y validaciones de entrada/salida con Pydantic
+│   ├── services/          # Reglas de negocio y manejo de transacciones
 │   ├── routes/            # Endpoints agrupados por recurso
+│   ├── tests/             # Pruebas automatizadas con pytest
 │   └── static/            # Archivos estáticos (index.html)
 ├── main.py                # Punto de entrada para ejecutar Uvicorn
+├── pytest.ini             # Configuración de pytest
 ├── .env.example           # Plantilla de variables de entorno
 └── requirements.txt       # Dependencias del proyecto
 ```
@@ -118,19 +142,36 @@ fastapi-ecommerce/
 
 ## Endpoints actuales
 
-| Recurso | Método | Ruta | Descripción |
-|---|---|---|---|
-| General | `GET` | `/` | Endpoint de prueba (`Hello World`) |
-| General | `GET` | `/home` | Devuelve `src/static/index.html` |
-| Categorías | `GET` | `/categories` | Lista todas las categorías |
-| Categorías | `GET` | `/categories/{id}` | Obtiene una categoría por ID |
-| Categorías | `POST` | `/categories` | Crea una categoría |
-| Categorías | `PUT` | `/categories/{id}` | Actualiza una categoría |
-| Categorías | `DELETE` | `/categories/{id}` | Elimina una categoría |
-| Productos | `GET` | `/products` | Lista todos los productos |
-| Productos | `POST` | `/products` | Crea un producto |
-| Productos | `PUT` | `/products/{product_id}` | Actualiza un producto |
-| Productos | `DELETE` | `/products/{product_id}` | Elimina un producto |
+| Recurso | Método | Ruta | Acceso | Descripción |
+|---|---|---|---|---|
+| General | `GET` | `/` | Público | Endpoint de prueba (`Hello World`) |
+| General | `GET` | `/home` | Público | Devuelve `src/static/index.html` |
+| Auth | `POST` | `/register` | Público | Registra un usuario con rol `user` |
+| Auth | `POST` | `/login` | Público | Devuelve un JWT con fecha de expiración |
+| Categorías | `GET` | `/categories` | Público | Lista todas las categorías |
+| Categorías | `GET` | `/categories/{category_id}` | Público | Obtiene una categoría por ID |
+| Categorías | `POST` | `/categories` | Admin | Crea una categoría |
+| Categorías | `PUT` | `/categories/{category_id}` | Admin | Actualiza una categoría |
+| Categorías | `DELETE` | `/categories/{category_id}` | Admin | Elimina una categoría sin productos |
+| Productos | `GET` | `/products` | Público | Lista todos los productos |
+| Productos | `POST` | `/products` | Admin | Crea un producto |
+| Productos | `PUT` | `/products/{product_id}` | Admin | Actualiza un producto |
+| Productos | `DELETE` | `/products/{product_id}` | Admin | Elimina un producto que no esté en órdenes |
+| Órdenes | `POST` | `/orders` | Autenticado | Crea una orden y descuenta el stock |
+| Órdenes | `GET` | `/orders` | Autenticado | Lista las órdenes propias (un admin ve todas) |
+| Órdenes | `GET` | `/orders/{order_id}` | Dueño o admin | Muestra una orden con sus ítems |
+
+Sin token o con un token inválido o expirado, las rutas protegidas responden `401`; si el usuario no tiene el rol requerido, responden `403`.
+
+---
+
+## Pruebas automatizadas
+
+Las pruebas usan una base SQLite en memoria (nunca tocan tu base de PostgreSQL):
+
+```bash
+pytest
+```
 
 ---
 
