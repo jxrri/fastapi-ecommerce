@@ -106,3 +106,58 @@ def auth_headers(
         return {'Authorization': f"Bearer {response.json()['access_token']}"}
 
     return _auth_headers
+
+
+@pytest.fixture
+def admin_headers(auth_headers: Callable[..., dict[str, str]]) -> dict[str, str]:
+    return auth_headers('admin@example.com', role='admin')
+
+
+@pytest.fixture
+def user_headers(auth_headers: Callable[..., dict[str, str]]) -> dict[str, str]:
+    return auth_headers('user@example.com')
+
+
+@pytest.fixture
+def create_category(
+    client: TestClient, admin_headers: dict[str, str],
+) -> Callable[..., dict]:
+    """Crea una categoría por la API como administrador."""
+
+    def _create(name: str = 'Herramientas', description: str | None = None) -> dict:
+        response = client.post(
+            '/categories',
+            json={'name': name, 'description': description},
+            headers=admin_headers,
+        )
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    return _create
+
+
+@pytest.fixture
+def create_product(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    create_category: Callable[..., dict],
+) -> Callable[..., dict]:
+    """Crea un producto por la API como administrador (y su categoría si no se indica)."""
+
+    def _create(
+        name: str = 'Martillo',
+        price: str = '10.50',
+        stock: int = 10,
+        category_id: int | None = None,
+    ) -> dict:
+        if category_id is None:
+            category_id = create_category(f'Categoría de {name}')['id']
+        response = client.post(
+            '/products',
+            json={'name': name, 'price': price, 'stock': stock, 'category_id': category_id},
+            headers=admin_headers,
+        )
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    return _create

@@ -17,36 +17,32 @@ def get_by_id(db: Session, category_id: int) -> Optional[Category]:
     """Obtener categoria por id"""
 
     # SELECT * FROM categories WHERE id = @id
-    return db.get(Category, category_id) 
+    return db.get(Category, category_id)
 
 
 def get_by_name(db: Session, name: str) -> Optional[Category]:
+    """Obtener categoria por nombre"""
+
     return db.scalar(select(Category).where(Category.name == name))
 
 
 def create(db: Session, data: dict) -> Category:
-    """Crear nueva categoria"""
-    # INSERT INTO (name, description) VALUES ('nombre de categoria', 'pequena descripcion')
+    """Crear nueva categoria; el servicio confirma la transacción"""
 
     category = Category(**data)
-    
-    # Equivalente a insert
+
+    # Equivalente a insert; flush envía el cambio sin confirmar la transacción
     db.add(category)
-
-    # Confirmacion de registro en base de datos
-    db.commit()
-
-    # Retorna categoria creada
+    db.flush()
     return category
 
 
 def update(db: Session, category: Category, changes: dict) -> Category:
-    """Actualizar categoria"""
+    """Actualizar categoria con los campos recibidos"""
 
-    # Iterar cambios que vienen del front y hacer el update en base de datos
     for key, value in changes.items():
         setattr(category, key, value)
-    db.commit()
+    db.flush()
     return category
 
 
@@ -54,4 +50,4 @@ def delete(db: Session, category: Category) -> None:
     """Eliminar categoria"""
 
     db.delete(category)
-    db.commit()
+    db.flush()

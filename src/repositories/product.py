@@ -7,55 +7,40 @@ from src.models.product import Product
 
 
 def get_all(db: Session) -> list[Product]:
-    """Obtener todas las productos"""
+    """Obtener todos los productos"""
 
-    # SELECT * FROM categories ORDER BY id
-    return db.scalars(select(Product).order_by(Product.id))
+    # SELECT * FROM products ORDER BY id
+    return list(db.scalars(select(Product).order_by(Product.id)))
 
 
 def get_by_id(db: Session, product_id: int) -> Optional[Product]:
     """Obtener producto por id"""
 
-    return db.get(Product, product_id) 
+    return db.get(Product, product_id)
 
 
 def create(db: Session, data: dict) -> Product:
-    """Crear nueva producto"""
-    # product_1 = {
-    #     'id': '',
-    #     'name': ''
-    # }
-    # # id, name 
-    # product_2 = {
-    #     **product_1,
-    #     'is_active': True
-    # }
-    # # id, name, is_active
+    """Crear nuevo producto (is_active es True por defecto en el modelo)"""
 
-    product = Product(**data, is_active=True)
-    
-    # Equivalente a insert
+    product = Product(**data)
+
+    # Equivalente a insert; flush envía el cambio sin confirmar la transacción
     db.add(product)
-
-    # Confirmacion de registro en base de datos
-    db.commit()
-
-    # Retorna producto creado
+    db.flush()
     return product
 
 
 def update(db: Session, product: Product, changes: dict) -> Product:
-    """Actualizar producto"""
+    """Actualizar producto con los campos recibidos"""
 
-    # Iterar cambios que vienen del front y hacer el update en base de datos
     for key, value in changes.items():
         setattr(product, key, value)
-    db.commit()
+    db.flush()
     return product
 
 
 def delete(db: Session, product: Product) -> None:
-    """Eliminar categoria"""
+    """Eliminar producto"""
 
     db.delete(product)
-    db.commit()
+    db.flush()
