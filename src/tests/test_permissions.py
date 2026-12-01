@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 import jwt
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from src.core.config import settings
@@ -98,6 +99,49 @@ def test_expired_token_returns_401(
 
     assert response.status_code == 401
     assert response.json()['detail'] == 'El token ha expirado'
+
+
+def test_unsafe_algorithms_or_missing_claims_return_401(
+    client: TestClient, db: Session, register_user: Callable[..., dict],
+) -> None:
+    user = register_user('admin@example.com')
+    _promote_to_admin(db, user['id'])
+    expires = datetime.now(timezone.utc) + timedelta(minutes=5)
+    subject = str(user['id'])
+    tokens = {
+        'unsigned': jwt.encode({'sub': subject, 'exp': expires}, None, algorithm='none'),
+        'other_algorithm': jwt.encode(
+            {'sub': subject, 'exp': expires}, settings.jwt_secret, algorithm='HS512',
+        ),
+        'without_exp': jwt.encode({'sub': subject}, settings.jwt_secret, algorithm='HS256'),
+        'without_sub': jwt.encode({'exp': expires}, settings.jwt_secret, algorithm='HS256'),
+        'non_numeric_sub': jwt.encode(
+            {'sub': 'abc', 'exp': expires}, settings.jwt_secret, algorithm='HS256',
+        ),
+    }
+
+    for name, token in tokens.items():
+        response = client.post(
+            '/categories',
+            json={'name': 'Herramientas'},
+            headers={'Authorization': f'Bearer {token}'},
+        )
+        assert response.status_code == 401, name
+
+
+def test_token_of_deleted_user_returns_401(
+    client: TestClient, db: Session, auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    headers = auth_headers('ana@example.com')
+    user = db.scalar(select(User).where(User.email == 'ana@example.com'))
+    db.delete(user)
+    db.commit()
+
+    assert client.get('/orders', headers=headers).status_code == 401
+
+
+def test_missing_token_is_checked_before_body_validation(client: TestClient) -> None:
+    assert client.post('/categories', json={}).status_code == 401
 
 
 def test_role_is_read_from_database_on_each_request(

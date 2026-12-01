@@ -4,7 +4,7 @@ from collections.abc import Callable, Iterator
 # Las pruebas nunca deben usar la base de desarrollo; JWT_SECRET es un valor de prueba.
 # Se definen antes de importar la aplicación porque Settings se carga al importar.
 os.environ['DATABASE_URL'] = 'sqlite://'
-os.environ['JWT_SECRET'] = 'test-secret-key-only-for-pytest-0123456789'
+os.environ['JWT_SECRET'] = 'test-secret-key-only-for-pytest-' + '0123456789abcdef' * 2
 
 import pytest
 from fastapi.testclient import TestClient

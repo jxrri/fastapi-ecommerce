@@ -61,6 +61,19 @@ def test_register_rejects_invalid_email_and_short_password(client: TestClient) -
     assert short_password.status_code == 422
 
 
+def test_register_enforces_bcrypt_72_byte_password_limit(client: TestClient) -> None:
+    def register(email: str, password: str) -> int:
+        return client.post('/register', json={'email': email, 'password': password}).status_code
+
+    assert register('ascii72@example.com', 'a' * 72) == 201
+    assert register('ascii73@example.com', 'a' * 73) == 422
+    # 'ñ' ocupa 2 bytes en UTF-8: 36 caracteres son exactamente 72 bytes
+    assert register('utf72@example.com', 'ñ' * 36) == 201
+    assert register('utf74@example.com', 'ñ' * 37) == 422
+    login = client.post('/login', json={'email': 'utf72@example.com', 'password': 'ñ' * 36})
+    assert login.status_code == 200
+
+
 def test_login_returns_jwt_with_expiration(
     client: TestClient, register_user: Callable[..., dict],
 ) -> None:

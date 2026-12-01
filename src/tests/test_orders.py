@@ -1,5 +1,7 @@
 from collections.abc import Callable
+from decimal import Decimal
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -51,6 +53,55 @@ def test_create_order_saves_prices_total_and_discounts_stock(
     ]
     assert _stock(db, hammer['id']) == 8
     assert _stock(db, saw['id']) == 0
+
+
+def test_order_total_uses_exact_decimal_math_and_ignores_payload_user_id(
+    client: TestClient,
+    db: Session,
+    user_headers: dict[str, str],
+    create_product: Callable[..., dict],
+) -> None:
+    screw = create_product('Tornillo', price='0.10', stock=10)
+    brush = create_product('Brocha', price='19.99', stock=5)
+
+    response = client.post(
+        '/orders',
+        json={
+            'user_id': 999,
+            'items': [
+                {'product_id': screw['id'], 'quantity': 3},
+                {'product_id': brush['id'], 'quantity': 2},
+            ],
+        },
+        headers=user_headers,
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body['total_amount'] == '40.28'
+    assert db.get(Order, body['id']).total_amount == Decimal('40.28')
+    assert body['user_id'] == db.scalar(select(User.id).where(User.email == 'user@example.com'))
+
+
+def test_persistence_error_rolls_back_stock(
+    client: TestClient,
+    db: Session,
+    user_headers: dict[str, str],
+    create_product: Callable[..., dict],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    product = create_product(stock=5)
+
+    def failing_create(*args, **kwargs):
+        raise RuntimeError('Fallo simulado al guardar la orden')
+
+    # El stock ya se descontó (flush) cuando falla el guardado de la orden
+    monkeypatch.setattr('src.repositories.order.create', failing_create)
+    with pytest.raises(RuntimeError):
+        _order(client, user_headers, (product['id'], 2))
+
+    assert _stock(db, product['id']) == 5
+    assert _order_count(db) == 0
 
 
 def test_order_keeps_unit_price_when_product_price_changes(
