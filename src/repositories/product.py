@@ -19,6 +19,24 @@ def get_by_id(db: Session, product_id: int) -> Optional[Product]:
     return db.get(Product, product_id)
 
 
+def get_by_ids_for_update(db: Session, product_ids: list[int]) -> list[Product]:
+    """Obtener productos por id bloqueando sus filas hasta que termine la transacción.
+
+    SELECT ... FOR UPDATE evita que dos compras simultáneas descuenten el mismo stock.
+    Ordenar por id hace que las transacciones bloqueen las filas en el mismo orden y
+    evita deadlocks; populate_existing refresca objetos que ya estuvieran en la sesión.
+    """
+
+    query = (
+        select(Product)
+        .where(Product.id.in_(product_ids))
+        .order_by(Product.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return list(db.scalars(query))
+
+
 def create(db: Session, data: dict) -> Product:
     """Crear nuevo producto (is_active es True por defecto en el modelo)"""
 

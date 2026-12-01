@@ -3,12 +3,10 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
-from src.core.security import decode_access_token
+from src.core.security import ADMIN_ROLE, decode_access_token
 from src.db.session import get_db
 from src.schemas.user import UserRead
 from src.services import user as user_service
-
-ADMIN_ROLE = 'admin'
 
 # auto_error=False para responder 401 (y no 403) cuando falta el header Authorization.
 # Registrar el esquema también habilita el botón "Authorize" en /docs.

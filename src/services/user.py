@@ -5,11 +5,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 import src.repositories.user as users_repo
-from src.core.security import create_access_token, hash_password, verify_password
+from src.core.security import (
+    USER_ROLE,
+    create_access_token,
+    hash_password,
+    verify_password,
+)
 from src.models.user import User
 from src.schemas.user import TokenRead, UserCreate, UserLogin
-
-DEFAULT_ROLE = 'user'
 
 
 def register_user(db: Session, payload: UserCreate) -> User:
@@ -23,7 +26,7 @@ def register_user(db: Session, payload: UserCreate) -> User:
         user = users_repo.create(db, {
             'email': payload.email,
             'hashed_password': hash_password(payload.password),
-            'role': DEFAULT_ROLE,
+            'role': USER_ROLE,
         })
         db.commit()
     except IntegrityError:

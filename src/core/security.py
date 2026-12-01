@@ -6,6 +6,10 @@ import jwt
 
 from src.core.config import settings
 
+# Roles permitidos (la tabla users también los restringe con un CheckConstraint)
+USER_ROLE = 'user'
+ADMIN_ROLE = 'admin'
+
 
 def hash_password(password: str) -> str:
     """Genera el hash bcrypt (con salt aleatorio) de una contraseña en texto plano."""

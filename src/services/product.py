@@ -1,4 +1,5 @@
 from fastapi import HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 import src.repositories.product as products_repo
@@ -59,8 +60,19 @@ def update_product(db: Session, product_id: int, payload: ProductUpdate) -> Prod
 
 
 def delete_product(db: Session, product_id: int) -> None:
-    """Elimina un producto."""
+    """Elimina un producto que no forme parte de ninguna orden."""
     product = get_product(db, product_id)
 
-    products_repo.delete(db, product)
-    db.commit()
+    try:
+        products_repo.delete(db, product)
+        db.commit()
+    except IntegrityError:
+        # La llave foránea de order_items protege el historial de compras
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                'No se puede eliminar un producto que forma parte de órdenes; '
+                'desactívalo con is_active=false'
+            ),
+        ) from None
